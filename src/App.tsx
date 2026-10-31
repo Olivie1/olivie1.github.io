@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, useParams, Routes, Route, Navigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { User, Session } from './types/index';
 import { initializeMockData } from './data/mock';
@@ -13,6 +13,7 @@ import AthleteRegistration from './pages/AthleteRegistration';
 import AthletePreCheckIn from './pages/AthletePreCheckIn';
 import AthletePostCheckIn from './pages/AthletePostCheckIn';
 import CheckInSuccess from './pages/CheckInSuccess';
+import { sessionCredential } from './api/club';
 
 export let currentSession: Session | null = null;
 
@@ -85,17 +86,19 @@ function App() {
   }
 
   const ProtectedPreCheckIn = () => {
-    const token = localStorage.getItem('device_token');
+    const { sessionId = '' } = useParams();
+    const token = sessionCredential(sessionId);
     if (!token) {
-      return <Navigate to="/register-athlete" replace />;
+      return <Navigate to={`/register-athlete?session_id=${encodeURIComponent(sessionId)}`} replace />;
     }
     return <AthletePreCheckIn />;
   };
 
   const ProtectedPostCheckIn = () => {
-    const token = localStorage.getItem('device_token');
+    const { sessionId = '' } = useParams();
+    const token = sessionCredential(sessionId);
     if (!token) {
-      return <Navigate to="/register-athlete" replace />;
+      return <Navigate to={`/register-athlete?session_id=${encodeURIComponent(sessionId)}`} replace />;
     }
     return <AthletePostCheckIn />;
   };
@@ -109,8 +112,8 @@ function App() {
 
   return (
     <BrowserRouter>
-      <div className="ds-page min-h-screen font-sans">
-        <nav className="bg-panel border-b ds-divider">
+      <div className="ds-page app-shell font-sans">
+        <nav className="app-nav bg-panel border-b ds-divider">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between items-center h-16">
               <div className="flex items-center gap-2">
@@ -149,7 +152,10 @@ function App() {
           </div>
         </nav>
 
+        <main className="app-content">
         <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/home" element={<Home />} />
           <Route path="/register-athlete" element={<AthleteRegistration />} />
           <Route path="/pre-checkin/:sessionId" element={<ProtectedPreCheckIn />} />
           <Route path="/post-checkin/:sessionId" element={<ProtectedPostCheckIn />} />
@@ -160,7 +166,6 @@ function App() {
 
           {!session && !coachToken ? (
             <>
-              <Route path="/" element={<Home />} />
               <Route path="/register" element={<Register onLogin={handleLogin} />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </>
@@ -168,7 +173,6 @@ function App() {
             <>
               {session?.user.role === 'athlete' && (
                 <>
-                  <Route path="/home" element={<Home />} />
                   <Route path="/insights" element={<AthleteInsights onLogout={handleLogout} />} />
                   <Route path="*" element={<Navigate to="/insights" replace />} />
                 </>
@@ -177,20 +181,19 @@ function App() {
               {session?.user.role === 'coach' && (
                 <>
                   <Route path="/dashboard-old" element={<CoachDashboard onLogout={handleLogout} />} />
-                  <Route path="/home" element={<Home />} />
                   <Route path="*" element={<Navigate to="/dashboard-old" replace />} />
                 </>
               )}
 
               {session?.user.role === 'partner' && (
                 <>
-                  <Route path="/home" element={<Home />} />
                   <Route path="*" element={<Navigate to="/home" replace />} />
                 </>
               )}
             </>
           )}
         </Routes>
+        </main>
       </div>
     </BrowserRouter>
   );

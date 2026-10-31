@@ -192,3 +192,106 @@ input:focus-visible {
     padding: 24px 20px;
   }
 }
+
+.pain-body-area {
+  fill: var(--panel);
+  stroke: var(--chalk-dim);
+  stroke-width: 2;
+  cursor: pointer;
+}
+.pain-body-area:hover,
+.pain-body-area:focus-visible {
+  stroke: var(--rope);
+  stroke-width: 3;
+  outline: none;
+}
+.pain-body-area-selected {
+  fill: var(--tatami);
+  stroke: var(--chalk);
+}
+
+.ds-ghost.pain-region-selected {
+  background: var(--tatami);
+  border-color: var(--tatami);
+  color: var(--ink);
+}
+.ds-ghost.pain-view-selected,
+.ds-ghost.pain-choice-selected {
+  border-color: var(--rope);
+  background: var(--ink);
+}
+
+.attention-card { border-left-width: 5px; }
+.attention-card-red { border-left-color: var(--flag-high); }
+.attention-card-yellow { border-left-color: var(--flag-warn); }
+.attention-card-green { border-left-color: var(--flag-ok); }
+.attention-card-gray { border-left-color: var(--chalk-dim); }
+.attention-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.attention-dot-red { background: var(--flag-high); }
+.attention-dot-yellow { background: var(--flag-warn); }
+.attention-dot-green { background: var(--flag-ok); }
+.attention-dot-gray { background: var(--chalk-dim); }
+.ds-ghost.attention-phase-selected { border-color: var(--rope); background: var(--panel); }
+
+/* The navigation is part of the viewport, rather than being added to a 100vh form. */
+.app-shell {
+  min-height: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+}
+.app-nav { flex-shrink: 0; }
+.app-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.checkin-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 32rem;
+  margin-inline: auto;
+  padding: 20px 16px 0;
+  min-width: 0;
+}
+.checkin-progress { flex-shrink: 0; margin: 0 0 24px; }
+.checkin-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: 20px;
+  min-width: 0;
+}
+.checkin-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-top: auto;
+  padding: 16px 0;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--ink);
+}
+.checkin-result { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+.checkin-screen .ds-scale {
+  width: clamp(44px, 12vw, 52px);
+  height: clamp(44px, 12vw, 52px);
+  min-width: 44px;
+  flex: 0 1 52px;
+}
+.checkin-screen button,
+.checkin-screen input { scroll-margin-block: 24px 140px; }
+@media (max-height: 560px) {
+  .checkin-screen { padding-top: 12px; }
+  .checkin-progress { margin-bottom: 12px; }
+  .checkin-content { justify-content: flex-start; }
+}

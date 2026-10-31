@@ -9,14 +9,15 @@ interface CoachLoginProps {
 
 export const CoachLogin: React.FC<CoachLoginProps> = ({ onLoginSuccess }) => {
   const navigate = useNavigate();
+  const [username, setUsername] = useState('');
   const [secret, setSecret] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!secret.trim()) {
-      setError('Пожалуйста, введите код доступа');
+    if (!username.trim() || !secret) {
+      setError('Введите логин и пароль');
       return;
     }
 
@@ -30,14 +31,15 @@ export const CoachLogin: React.FC<CoachLoginProps> = ({ onLoginSuccess }) => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          secret: secret.trim(),
+          username: username.trim(),
+          secret,
         }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || 'Неверный код доступа');
+        throw new Error(data.detail || data.error || 'Неверный логин или пароль');
       }
 
       // Сохраняем токен
@@ -70,24 +72,28 @@ export const CoachLogin: React.FC<CoachLoginProps> = ({ onLoginSuccess }) => {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
+            <label htmlFor="username" className="block text-chalk-dim mb-2">Логин тренера</label>
+            <input id="username" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required disabled={loading} className="ds-input text-lg p-4" />
+          </div>
+          <div>
             <label htmlFor="secret" className="block text-chalk-dim mb-2 text-sm uppercase tracking-wider">
-              Код доступа тренера
+              Пароль
             </label>
             <input
               id="secret"
               type="password"
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
-              placeholder="Введите код"
+              placeholder="Введите пароль"
               className="ds-input text-lg p-4 focus:border-rope focus:outline-none"
-              autoComplete="off"
+              autoComplete="current-password"
               disabled={loading}
             />
           </div>
 
           <button
             type="submit"
-            disabled={loading || !secret.trim()}
+            disabled={loading || !username.trim() || !secret}
             className="ds-primary w-full text-lg py-4 px-6"
           >
             {loading ? 'Загрузка...' : 'Вход'}

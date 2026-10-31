@@ -1,3 +1,6 @@
+import { sessionCredential } from '../api/club';
+import PainBodyMap from '../components/PainBodyMap';
+import { PainLocation } from '../data/pain';
 import ExtendedCheckIn from '../components/ExtendedCheckIn';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -13,6 +16,8 @@ export const AthletePreCheckIn: React.FC = () => {
   const [fatigue, setFatigue] = useState<number | null>(null);
   const [stress, setStress] = useState<number | null>(null);
   const [pain, setPain] = useState<boolean | null>(null);
+  const [painLocations, setPainLocations] = useState<PainLocation[]>([]);
+  const painComplete = pain === false || (pain === true && painLocations.length > 0 && painLocations.every(p => p.severity !== null));
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -24,13 +29,15 @@ export const AthletePreCheckIn: React.FC = () => {
     advanceTimer.current = null;
   };
   useEffect(() => cancelAdvance, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [step]);
   const handlePrev = () => {
     cancelAdvance();
     setStep((s) => Math.max(1, s - 1));
   };
 
   const handleSubmit = async () => {
-    const deviceToken = localStorage.getItem(`device_token:${sessionId}`) || localStorage.getItem('device_token');
+    if (loading) return;
+    const deviceToken = sessionCredential(sessionId || '');
 
     if (!deviceToken) {
       setError('Устройство не авторизовано. Вернитесь на страницу входа.');
@@ -46,10 +53,14 @@ export const AthletePreCheckIn: React.FC = () => {
       setError('Пожалуйста, ответьте на все вопросы.');
       return;
     }
-      setLoading(true);
+    if (!painComplete) {
+      setError('Выбери места боли и укажи интенсивность для каждого.');
+      return;
+    }
+    setLoading(true);
     setError('');
 
-      try {
+    try {
       const response = await fetch(`${API_BASE_URL}/api/checkin/pre`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -60,6 +71,7 @@ export const AthletePreCheckIn: React.FC = () => {
           fatigue,
           stress,
           pain,
+          pain_locations: pain ? painLocations : [],
         }),
       });
 
@@ -74,10 +86,10 @@ export const AthletePreCheckIn: React.FC = () => {
 
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Произошла непредвиденная ошибка'));
-      } finally {
-        setLoading(false);
-      }
-    };
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const renderScaleButtons = (currentValue: number | null, setValue: (v: number) => void) => {
     return (
@@ -85,6 +97,9 @@ export const AthletePreCheckIn: React.FC = () => {
         {[1, 2, 3, 4, 5].map((val) => (
               <button
             key={val}
+            type="button"
+            aria-pressed={currentValue === val}
+            disabled={loading}
             onClick={() => {
               setValue(val);
               cancelAdvance();
@@ -109,7 +124,7 @@ export const AthletePreCheckIn: React.FC = () => {
 
   if (success) {
     return (
-      <div className="ds-page min-h-screen flex flex-col justify-center items-center p-4 text-center">
+      <div className="ds-page checkin-screen checkin-result items-center justify-center text-center">
         <div className="w-20 h-20 bg-flag-ok text-ink rounded-full flex items-center justify-center mb-6 text-4xl">✓</div>
         <ExtendedCheckIn sessionId={sessionId!} phase="pre" onDone={() => navigate(`/post-checkin/${sessionId}`)} />
         <h1 className="text-3xl text-chalk font-display mb-2">Отлично!</h1>
@@ -119,20 +134,12 @@ export const AthletePreCheckIn: React.FC = () => {
   }
 
   return (
-    <div className="ds-page min-h-screen flex flex-col px-4 py-6 sm:p-8 max-w-lg mx-auto">
-      {/* Progress Indicators */}
-      <div className="flex justify-center space-x-2 mt-4 mb-12">
-        {[1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            className={`h-1.5 rounded-full ${i === step ? 'w-8 bg-rope' : i < step ? 'w-2 bg-rope/50' : 'w-2 bg-panel'}`}
-          />
-        ))}
-      </div>
+    <div className="ds-page checkin-screen">
+      <p className="checkin-progress text-center text-chalk-dim" aria-live="polite">Шаг {step} из 4</p>
 
-      <div className="flex-1 flex flex-col justify-center">
+      <div className="checkin-content">
         {error && (
-          <div className="ds-error mb-6 p-4 text-sm text-center">
+          <div role="alert" className="ds-error mb-6 p-4 text-sm text-center">
             {error}
           </div>
         )}
@@ -140,14 +147,14 @@ export const AthletePreCheckIn: React.FC = () => {
         {step === 1 && (
           <div className="animate-fade-in text-center">
             <h2 className="text-3xl font-display text-chalk mb-4">Качество сна?</h2>
-            <p className="text-chalk-dim mb-8">1 - Отлично, 5 - Ужасно</p>
+            <p className="text-chalk-dim mb-8">Качество сна: 1 — отлично, 5 — очень плохо</p>
             {renderScaleButtons(sleep, setSleep)}
           </div>
         )}
 
         {step === 2 && (
           <div className="animate-fade-in text-center">
-            <h2 className="text-3xl font-display text-chalk mb-4">Как себя чувствуешь?</h2>
+            <h2 className="text-3xl font-display text-chalk mb-4">Насколько ты устал(а)?</h2>
             <p className="text-chalk-dim mb-8">1 - Свежий, 5 - Выбитый из сил</p>
             {renderScaleButtons(fatigue, setFatigue)}
           </div>
@@ -163,28 +170,33 @@ export const AthletePreCheckIn: React.FC = () => {
 
         {step === 4 && (
           <div className="animate-fade-in text-center">
-            <h2 className="text-3xl font-display text-chalk mb-12">Есть ли боль?</h2>
+            <h2 className="text-3xl font-display text-chalk mb-6">Есть ли боль?</h2>
             <div className="flex flex-col space-y-4 max-w-xs mx-auto">
               <button
-                onClick={() => setPain(false)}
+                disabled={loading}
+                aria-pressed={pain === false}
+                onClick={() => { setPain(false); setPainLocations([]); }}
                 className={`ds-ghost py-4 px-6 text-lg
-                  ${pain === false ? 'border-tatami bg-tatami text-ink' : ''}`}
+                  ${pain === false ? 'pain-region-selected' : ''}`}
               >
                 Нет боли
               </button>
               <button
+                disabled={loading}
+                aria-pressed={pain === true}
                 onClick={() => setPain(true)}
                 className={`ds-ghost py-4 px-6 text-lg
-                  ${pain === true ? 'border-tatami bg-tatami text-ink' : ''}`}
+                  ${pain === true ? 'pain-region-selected' : ''}`}
               >
                 Да, есть боль
               </button>
             </div>
+            {pain && <PainBodyMap value={painLocations} onChange={setPainLocations} disabled={loading} />}
           </div>
         )}
       </div>
 
-      <div className="mt-8 flex justify-between items-center pb-8">
+      <div className="checkin-actions" aria-label="Действия опроса">
         <button
           onClick={handlePrev}
           disabled={step === 1 || loading}
@@ -196,7 +208,7 @@ export const AthletePreCheckIn: React.FC = () => {
         {step === 4 && (
           <button
             onClick={handleSubmit}
-            disabled={pain === null || loading}
+            disabled={!painComplete || loading}
             className="ds-primary py-4 px-8"
           >
             {loading ? 'Отправка...' : 'Отправить'}

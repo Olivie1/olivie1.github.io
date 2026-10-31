@@ -1,3 +1,4 @@
+import { sessionCredential } from '../api/club';
 import ExtendedCheckIn from '../components/ExtendedCheckIn';
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -14,7 +15,8 @@ export const AthletePostCheckIn: React.FC = () => {
   const [error, setError] = useState('');
 
   const handleSubmit = async () => {
-    const deviceToken = localStorage.getItem(`device_token:${sessionId}`) || localStorage.getItem('device_token');
+    if (loading) return;
+    const deviceToken = sessionCredential(sessionId || '');
     
     if (!deviceToken) {
       setError('Устройство не авторизовано. Вернитесь на страницу входа.');
@@ -60,24 +62,27 @@ export const AthletePostCheckIn: React.FC = () => {
     }
   };
 
-  if (basicSaved) return <ExtendedCheckIn sessionId={sessionId!} phase="post" onDone={() => navigate('/success')} />;
+  if (basicSaved) return <div className="checkin-screen checkin-result"><ExtendedCheckIn sessionId={sessionId!} phase="post" onDone={() => navigate('/success')} /></div>;
 
   return (
-    <div className="ds-page min-h-screen flex flex-col px-4 py-8 max-w-lg mx-auto">
-      <div className="flex-1 flex flex-col justify-center text-center">
+    <div className="ds-page checkin-screen">
+      <div className="checkin-content text-center">
         {error && (
-          <div className="ds-error mb-6 p-4 text-sm text-center">
+          <div role="alert" className="ds-error mb-6 p-4 text-sm text-center">
             {error}
           </div>
         )}
 
-        <h2 className="text-3xl font-display text-chalk mb-4">Оцени тренировку</h2>
-        <p className="text-chalk-dim mb-8">RPE: 1 (Очень легко) — 10 (Максимальная нагрузка)</p>
+        <h2 className="text-3xl font-display text-chalk mb-4">Насколько тебе было тяжело?</h2>
+        <p className="text-chalk-dim mb-6">Выбери число от 1 до 10</p>
         
-        <div className="grid grid-cols-5 gap-x-2 gap-y-3 justify-items-center w-full max-w-sm mx-auto mb-12">
+        <div className="grid grid-cols-5 gap-x-2 gap-y-3 justify-items-center w-full max-w-sm mx-auto mb-6">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((val) => (
             <button
               key={val}
+              aria-pressed={rpe === val}
+              aria-label={`${val} — ${val <= 2 ? 'очень легко' : val <= 4 ? 'легко' : val <= 6 ? 'умеренно' : val <= 8 ? 'тяжело' : val === 9 ? 'очень тяжело' : 'предел'}`}
+              disabled={loading}
               onClick={() => setRpe(val)}
               className={`ds-scale flex items-center justify-center
                 ${rpe === val 
@@ -90,7 +95,18 @@ export const AthletePostCheckIn: React.FC = () => {
           ))}
         </div>
 
-        <button 
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-left mb-5" aria-label="Подписи шкалы RPE">
+          <div><dt className="font-semibold">1–2</dt><dd>Очень легко</dd></div>
+          <div><dt className="font-semibold">3–4</dt><dd>Легко</dd></div>
+          <div><dt className="font-semibold">5–6</dt><dd>Умеренно</dd></div>
+          <div><dt className="font-semibold">7–8</dt><dd>Тяжело</dd></div>
+          <div><dt className="font-semibold">9</dt><dd>Очень тяжело</dd></div>
+          <div><dt className="font-semibold">10</dt><dd>Предел</dd></div>
+        </dl>
+        <p className="text-chalk-dim mb-6">Это не оценка тренера</p>
+      </div>
+      <div className="checkin-actions" aria-label="Действия опроса">
+        <button
           onClick={handleSubmit}
           disabled={rpe === null || loading}
           className="ds-primary py-4 px-8 w-full"

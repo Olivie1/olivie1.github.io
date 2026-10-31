@@ -1,3 +1,4 @@
+import { sessionCredential } from '../api/club';
 import { useEffect, useState } from 'react';
 import { API_BASE_URL } from '../api/baseUrl';
 import { getErrorMessage } from '../api/errors';
@@ -10,7 +11,7 @@ export default function ExtendedCheckIn({ sessionId, phase, onDone }: { sessionI
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [accessAttempt, setAccessAttempt] = useState(0);
-  const credential = localStorage.getItem(`device_token:${sessionId}`) || localStorage.getItem('device_token') || '';
+  const credential = sessionCredential(sessionId) || '';
   useEffect(() => {
     const controller = new AbortController();
     setSelected(null); setDeclined(false); setError(''); setValues({}); setDirtyFields([]);
@@ -46,15 +47,19 @@ export default function ExtendedCheckIn({ sessionId, phase, onDone }: { sessionI
     {options ? <select className="ds-input p-3" disabled={busy} value={values[key] || ''} onChange={e => changeField(key, e.target.value)}><option value="">Без ответа</option>{options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}</select> : <input className="ds-input p-3" disabled={busy} type="number" min={key === 'grip' ? 0 : 1} step={key === 'grip' ? '0.1' : '1'} value={values[key] || ''} onChange={e => changeField(key, e.target.value)} />}
   </label>;
   const yesNo: [string, string][] = [['true', 'Да'], ['false', 'Нет']];
+  if (selected === false || declined) return null;
+  if (selected === null) return <div className="ds-card p-6 my-6" role="status">
+    <p>Основные ответы сохранены.</p>
+    {error ? <><p role="alert">{error}</p><button className="ds-ghost p-3" onClick={() => setAccessAttempt(v => v + 1)}>Повторить проверку доступа</button><button className="ds-ghost p-3" onClick={onDone}>Продолжить</button></> : <p>Проверка следующего шага…</p>}
+  </div>;
   return <div className="ds-card p-6 my-6"><h2 className="text-xl">Расширенный чек-ин — {phase === 'pre' ? 'до' : 'после'} тренировки</h2>
     {error && <p role="alert">{error}</p>}
-    {selected === null ? error ? <button className="ds-ghost p-3" onClick={() => setAccessAttempt(v => v + 1)}>Повторить проверку доступа</button> : <p>Проверка доступа…</p> : selected && !declined && <>
-      <p>Добровольно. Вопросы можно оставить без ответа.</p>
+    <>
+      <p>Исследование с врачом. Добровольно — вопросы можно оставить без ответа.</p>
       {field('grip', 'Хват, кг (десятичное число)')}{field('pulse', 'Пульс, уд/мин (целое число)')}
       {phase === 'pre' ? <>{field('last_drink', 'Когда последний раз пил(а)?', [['lt30', 'Меньше получаса'], ['30to120', 'От получаса до 2 часов'], ['2to4', '2–4 часа'], ['gt4', 'Больше 4 часов']])}{field('ate', 'Ел(а) ли за последние 2 часа?', yesNo)}{field('caffeine', 'Кофеин за последние 4 часа?', yesNo)}</> : field('caffeine_during', 'Употреблял(а) кофеин во время тренировки?', yesNo)}
       <button className="ds-primary p-3" disabled={busy} onClick={() => save()}>Сохранить</button>
       {phase === 'pre' && <button className="ds-ghost p-3" disabled={busy} onClick={() => save(true)}>Не сегодня</button>}
-    </>}
-    {selected === null && error && <button className="ds-ghost p-3" onClick={onDone}>Продолжить без расширенного чек-ина</button>}
+    </>
   </div>;
 }

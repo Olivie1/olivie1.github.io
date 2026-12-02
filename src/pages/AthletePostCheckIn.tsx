@@ -51,7 +51,7 @@ export const AthletePostCheckIn: React.FC = () => {
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({ error: 'Сервер временно недоступен. Повтори отправку, когда связь восстановится' }));
 
       if (response.status === 409) { sessionStorage.removeItem(key); setBasicSaved(true); return; }
       if (!response.ok) {

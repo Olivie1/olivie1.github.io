@@ -19,7 +19,7 @@ export default function AthleteAccess({ sessionId, phase, children }: { sessionI
     // This endpoint uses the session credential, not the permanent device key.
     const check = async () => {
       const response = await fetch(`${API_BASE_URL}/api/checkin/${encodeURIComponent(sessionId)}/status`, { headers: { 'X-Device-Token': credential } });
-      const body = await response.json();
+      const body = await response.json().catch(() => ({ error: 'Сервер временно недоступен. Повтори попытку' }));
       if (!response.ok) throw new ClubRequestError(body.error || body.detail || 'Не удалось проверить вход', response.status);
       if (!cancelled) {
         sessionStorage.setItem(`checkin-identity:${sessionId}`, body.data.response_id);

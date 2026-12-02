@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ClubAthlete, Entry, clubRequest, saveSessionCredential } from '../api/club';
+import { ClubRequestError, ClubAthlete, Entry, clubRequest, saveSessionCredential } from '../api/club';
 import { getErrorMessage } from '../api/errors';
 
 interface Joined { athlete: ClubAthlete; device_token: string; pre_completed: boolean; post_completed: boolean }
@@ -26,10 +26,14 @@ export default function AthleteRegistration() {
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const token = useRef('');
+  const [retry, setRetry] = useState(0);
+  const [blocked, setBlocked] = useState(false);
+  const [permanentError, setPermanentError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setLoaded(false); setError('');
+    setLoaded(false); setError(''); setBlocked(false); setPermanentError(false);
+    setEntry(null); setChoosing(true); setRecognized(false); setSelected(null); token.current = '';
     if (!sessionId) { setError('Отсканируйте QR текущей тренировки у тренера'); setLoaded(true); return; }
     const init = async () => {
       try {
@@ -38,37 +42,62 @@ export default function AthleteRegistration() {
         setEntry(data);
         const key = `athlete-device:${data.club.id}`;
         const saved = sessionStorage.getItem(key) || localStorage.getItem(key);
+        if (!saved) {
+          try {
+            const pending = JSON.parse(sessionStorage.getItem(`athlete-join:${sessionId}`) || 'null');
+            if (pending) {
+              const parameters = JSON.parse(pending.signature);
+              const person = data.athletes.find(p => p.id === parameters.club_athlete_id);
+              if (person || parameters.display_name) {
+                setSelected(person || null); setMissing(!!parameters.display_name);
+                setName(parameters.display_name || ''); setChoosing(false);
+                setRemember(parameters.remember_device); setConsentRequired(true);
+                setAccepted(parameters.consent?.accepted || false);
+                setMinor(parameters.consent?.is_minor || false);
+                setParent(parameters.consent?.parent_consent_confirmed || false);
+                token.current = pending.token;
+              }
+            }
+          } catch { sessionStorage.removeItem(`athlete-join:${sessionId}`); }
+        }
         if (saved) {
           try {
             const result = await clubRequest<Identified>(`/checkin/${sessionId}/identify`, 'POST', undefined, undefined, saved);
             if (cancelled) return;
+            const storage = localStorage.getItem(key) === saved ? localStorage : sessionStorage;
+            storage.setItem(storage === localStorage ? `${key}:${result.athlete.id}` : `${key}:${result.athlete.id}:${sessionId}`, saved);
             token.current = saved; setSelected(result.athlete); setRecognized(true); setChoosing(false);
-            setConsentRequired(result.consent_required); setRemember(!!localStorage.getItem(key));
+            setConsentRequired(result.consent_required); setRemember(localStorage.getItem(key) === saved);
           } catch (e) {
             if (!cancelled) {
-              // Do not keep an invalid credential that would poison a new selection.
-              if (sessionStorage.getItem(key) === saved) sessionStorage.removeItem(key);
-              if (localStorage.getItem(key) === saved) localStorage.removeItem(key);
-              setError(getErrorMessage(e, 'Выберите имя заново'));
+              if (e instanceof ClubRequestError && e.status === 401) {
+                for (const storage of [sessionStorage, localStorage]) {
+                  for (const storedKey of Object.keys(storage)) {
+                    if (storedKey.startsWith(key + ':') && storage.getItem(storedKey) === saved) storage.removeItem(storedKey);
+                  }
+                }
+              }
+              if (e instanceof ClubRequestError && e.status === 401 && sessionStorage.getItem(key) === saved) sessionStorage.removeItem(key);
+              if (e instanceof ClubRequestError && e.status === 401 && localStorage.getItem(key) === saved) localStorage.removeItem(key);
+              setBlocked(!(e instanceof ClubRequestError && e.status === 401));
+              setError(getErrorMessage(e, 'Не удалось проверить вход. Повторите попытку'));
             }
           }
         }
-      } catch (e) { if (!cancelled) setError(getErrorMessage(e, 'Ошибка загрузки списка')); }
+      } catch (e) { if (!cancelled) { setError(getErrorMessage(e, 'Ошибка загрузки списка')); setPermanentError(e instanceof ClubRequestError && (e.status === 404 || e.status === 410)); } }
       finally { if (!cancelled) setLoaded(true); }
     };
     init();
     return () => { cancelled = true; };
-  }, [sessionId]);
+  }, [sessionId, retry]);
 
   function choose(person: ClubAthlete | null, isMissing = false) {
     setSelected(person); setMissing(isMissing); setChoosing(false); setRecognized(false);
-    setConsentRequired(true); setAccepted(false); setMinor(false); setParent(false); setError(''); token.current = '';
+    setConsentRequired(true); setAccepted(false); setMinor(false); setParent(false); setError(''); token.current = person && entry ? sessionStorage.getItem(`athlete-device:${entry.club.id}:${person.id}:${sessionId}`) || localStorage.getItem(`athlete-device:${entry.club.id}:${person.id}`) || '' : '';
   }
   function switchPerson() {
     if (!entry) return;
-    localStorage.removeItem(`athlete-device:${entry.club.id}`);
-    sessionStorage.removeItem(`athlete-device:${entry.club.id}`);
-    localStorage.removeItem(`device_token:${sessionId}`); sessionStorage.removeItem(`device_token:${sessionId}`);
+    setRemember(false);
     setChoosing(true); setMissing(false); setRecognized(false); setSelected(null); token.current = ''; setError('');
   }
   async function submit() {
@@ -89,14 +118,22 @@ export default function AthleteRegistration() {
       let pending: { signature: string; token: string; request_id: string; registration_secret: string } | null = null;
       if (raw) { try { pending = JSON.parse(raw); } catch { sessionStorage.removeItem(pendingKey); } }
       if (!pending || pending.signature !== signature) {
-        pending = { signature, token: token.current || storage.getItem(key) || crypto.randomUUID(), request_id: crypto.randomUUID(), registration_secret: crypto.randomUUID() };
+        pending = { signature, token: token.current || crypto.randomUUID(), request_id: crypto.randomUUID(), registration_secret: crypto.randomUUID() };
         sessionStorage.setItem(pendingKey, JSON.stringify(pending));
       }
-      storage.setItem(key, pending.token);
+
+      // Keep the proof for this person even if the response is lost or another person is selected.
+      if (selected && !missing) {
+        const personKey = remember ? `${key}:${selected.id}` : `${key}:${selected.id}:${sessionId}`;
+        storage.setItem(personKey, pending.token);
+      }
       const result = await clubRequest<Joined>(`/checkin/${sessionId}/${missing ? 'missing-name' : 'join'}`, 'POST', {
         ...parameters, request_id: pending.request_id, registration_secret: pending.registration_secret,
       }, undefined, pending.token);
-      if (remember) sessionStorage.removeItem(key); else localStorage.removeItem(key);
+      storage.setItem(key, pending.token);
+      storage.setItem(remember ? `${key}:${result.athlete.id}` : `${key}:${result.athlete.id}:${sessionId}`, pending.token);
+      if (remember) sessionStorage.removeItem(key);
+      else sessionStorage.setItem('temporary-athlete-club-key', key);
       saveSessionCredential(sessionId, result.device_token, remember);
       sessionStorage.removeItem(pendingKey);
       token.current = pending.token;
@@ -112,9 +149,12 @@ export default function AthleteRegistration() {
       {entry && <p className="text-chalk-dim mb-5">{entry.club.name}</p>}
       {!loaded && <p role="status">Загрузка списка…</p>}
       {error && <p role="alert" className="ds-error p-3 mb-4">{error}</p>}
-      {loaded && !entry && sessionId && <button className="ds-ghost p-3" onClick={() => window.location.reload()}>Повторить загрузку</button>}
+      {loaded && error && !permanentError && <button className="ds-ghost p-3" onClick={() => setRetry(v => v + 1)}>Повторить</button>}
+      {permanentError && <a className="ds-ghost p-3" href="/athlete-entry">Открыть другую ссылку</a>}
       {entry && !entry.consent.text && <p>Тренер ещё не настроил согласие. Обратитесь к нему перед заполнением.</p>}
-      {entry && choosing && <>
+      {entry && loaded && choosing && !blocked && <>
+        {(sessionStorage.getItem(`athlete-device:${entry.club.id}`) || localStorage.getItem(`athlete-device:${entry.club.id}`)) && <button className="ds-ghost p-3" onClick={() => setRetry(v => v + 1)}>Отмена — вернуться к сохранённому имени</button>}
+
         <label>Выбери своё имя<input className="ds-input p-3 w-full mt-2 mb-4" value={search} onChange={e => setSearch(e.target.value)} placeholder="Поиск по имени" autoComplete="off" /></label>
         <div className="space-y-2 max-h-80 overflow-auto">
           {entry.athletes.filter(p => `${p.display_name} ${p.label}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map(p =>
@@ -122,7 +162,7 @@ export default function AthleteRegistration() {
         </div>
         <button className="ds-ghost p-3 w-full mt-4" onClick={() => choose(null, true)}>Меня нет в списке</button>
       </>}
-      {entry && !choosing && <>
+      {entry && loaded && !choosing && <>
         {missing ? <label>Как тебя зовут?<input className="ds-input w-full p-3 my-3" value={name} maxLength={100} onChange={e => setName(e.target.value)} autoComplete="name" /></label> :
           <p className="text-2xl mb-3">{recognized ? 'Ты — ' : ''}{selected?.display_name} {selected?.label}</p>}
         <button className="ds-ghost p-2 mb-4" disabled={busy} onClick={switchPerson}>{recognized ? 'Это не я' : 'Выбрать другое имя'}</button>

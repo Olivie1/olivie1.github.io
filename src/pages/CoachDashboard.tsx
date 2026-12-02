@@ -11,6 +11,7 @@ import { PendingSessionCreation, readPendingCreation, persistCreation, clearPend
 interface ActiveSession {
   id: string;
   qr_code_data: string;
+  name_entry_enabled?: boolean;
   status: string;
   created_at: string;
   aggregated_response?: SessionSummary | null;
@@ -87,6 +88,7 @@ export default function CoachDashboard({ token, onLogout }: CoachDashboardProps)
   const [attention, setAttention] = useState<AttentionSnapshot | null>(null);
   const [phase, setPhase] = useState<'pre' | 'post'>('pre');
   const [loading, setLoading] = useState(false);
+  const [copyMessage, setCopyMessage] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -363,8 +365,18 @@ export default function CoachDashboard({ token, onLogout }: CoachDashboardProps)
         {activeSession && <details className="ds-card p-5 mb-6">
           <summary className="cursor-pointer text-lg">QR и управление тренировкой</summary>
           <div className="mt-4 flex flex-wrap gap-6 items-center">
-            <div className="bg-white p-3 rounded-lg"><img src={activeSession.qr_code_data} alt="Session QR" className="w-48 h-48" /></div>
-            <div><p className="text-chalk-dim mb-4">Покажите QR спортсменам для входа и заполнения опроса.</p>
+            {activeSession.name_entry_enabled !== false && <div className="bg-white p-3 rounded-lg"><img src={activeSession.qr_code_data} alt="Session QR" className="w-48 h-48" /></div>}
+            <div>{activeSession.name_entry_enabled === false ? <>
+              <p>В этой тренировке нет входа по имени. Создайте новую тренировку со списком клуба.</p>
+              <button className="ds-primary p-3" onClick={() => { setActiveSession(null); setSummary(null); setAttention(null); setDisplayedSessionId(''); navigate('/dashboard', { replace: true }); }}>Создать новую тренировку</button>
+              </> : <>
+              <p className="text-chalk-dim mb-4">Покажите QR спортсменам или отправьте ссылку.</p>
+              <input aria-label="Ссылка для учеников" className="ds-input p-3" readOnly value={`${window.location.origin}/register-athlete?session_id=${encodeURIComponent(activeSession.id)}`} />
+              <button className="ds-ghost p-3" onClick={async () => {
+                try { await navigator.clipboard.writeText(`${window.location.origin}/register-athlete?session_id=${encodeURIComponent(activeSession.id)}`); setCopyMessage('Ссылка скопирована'); }
+                catch { setCopyMessage('Выделите ссылку в поле и скопируйте вручную'); }
+              }}>Скопировать ссылку для учеников</button><p role="status">{copyMessage}</p>
+              </>}
               <button onClick={handleCloseSession} disabled={loading} className="ds-ghost">{loading ? 'Завершение…' : 'Завершить тренировку'}</button>
             </div>
           </div>

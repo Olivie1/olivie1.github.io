@@ -180,8 +180,92 @@ with SessionLocal.begin() as db:
     wait("document.querySelectorAll('article.attention-card').length===12")
     assert text_of_cards()==saved
     assert 'Чужой спортсмен' not in js('document.body.innerText')
+    # Student recovery regressions use a separate club so the 12-person fixture stays intact.
+    coach_token=js("localStorage.getItem('coach_token')")
+    def coach_api(path, body=None, method='POST'):
+        req=urllib.request.Request('http://127.0.0.1:8019/api'+path,
+            data=json.dumps(body).encode() if body is not None else None,
+            method=method, headers={'Authorization':'Bearer '+coach_token,'Content-Type':'application/json'})
+        with urllib.request.urlopen(req,timeout=10) as response:
+            return json.load(response)['data']
+    from uuid import uuid4
+    test_club=coach_api('/clubs',{'name':'Проверка восстановления входа'})
+    consent=coach_api('/clubs/'+test_club['id']+'/consent',{'text':'Согласованный тестовый текст обработки вымышленных данных.'},'PUT')
+    profiles=coach_api('/clubs/'+test_club['id']+'/athletes/import',{'request_id':str(uuid4()),'athletes':[{'display_name':'Тест Анна'},{'display_name':'Тест Борис'}]})
+    training=coach_api('/sessions',{'trainer_id':'trainer-main','athlete_count':2,'club_id':test_club['id'],'roster_ids':[p['id'] for p in profiles]})
+    student_entry='/register-athlete?session_id='+training['id']
+    device_key='athlete-device:'+test_club['id']
+    def accept_consent():
+        assert js("(() => {const e=[...document.querySelectorAll('label')].find(l=>l.textContent.includes('Я ознакомился'));if(!e)return false;e.querySelector('input').click();return true;})()")
+    def answer_pre():
+        for number in (2,3,2):
+            wait("!!document.querySelector('button.ds-scale')")
+            js("[...document.querySelectorAll('button.ds-scale')].find(b=>b.textContent.trim()==="+json.dumps(str(number))+").click()")
+            time.sleep(.4)
+        click('Нет боли');click('Отправить')
+        wait("document.body.innerText.includes('До встречи') || document.body.innerText.includes('Спасибо') || document.body.innerText.includes('после тренировки') || location.pathname.includes('post-checkin')")
+    goto(student_entry);wait("document.body.innerText.includes('Тест Анна')")
+    click('Тест Анна');accept_consent();click('Это я, продолжить')
+    wait("location.pathname.includes('pre-checkin') && !!document.querySelector('button.ds-scale')")
+    original_device=js('localStorage.getItem('+json.dumps(device_key)+')')
+    assert original_device
+    js("[...document.querySelectorAll('button.ds-scale')].find(b=>b.textContent.trim()==='2').click()")
+    wait("document.body.innerText.includes('Шаг 2 из 4')")
+    # A failed identify request must preserve the permanent key and allow a retry.
+    cdp('Network.enable')
+    cdp('Network.setBlockedURLs',{'urls':['*identify*']})
+    goto(student_entry);wait("!!document.querySelector('[role=alert]')")
+    assert js('localStorage.getItem('+json.dumps(device_key)+')')==original_device
+    cdp('Network.setBlockedURLs',{'urls':[]})
+    click('Повторить');wait("document.body.innerText.includes('Ты — Тест Анна')")
+    click('Это не я');click('Отмена — вернуться к сохранённому имени')
+    wait("document.body.innerText.includes('Ты — Тест Анна')")
+    assert js('localStorage.getItem('+json.dumps(device_key)+')')==original_device
+    click('Это не я');click('Тест Борис');accept_consent();click('Это я, продолжить')
+    wait("location.pathname.includes('pre-checkin') && document.body.innerText.includes('Шаг 1 из 4')")
+    assert js('localStorage.getItem('+json.dumps(device_key)+')')==original_device
+    answer_pre()
+    goto(student_entry);wait("document.body.innerText.includes('Ты — Тест Борис')")
+    click('Продолжить');wait("location.pathname.includes('post-checkin') && !!document.querySelector('button.ds-scale')")
+    js("[...document.querySelectorAll('button.ds-scale')].find(b=>b.textContent.trim()==='7').click()")
+    click('Отправить');wait("location.pathname==='/success'")
+    goto(student_entry);wait("document.body.innerText.includes('Ты — Тест Анна')")
+    click('Продолжить');wait("document.body.innerText.includes('Шаг 2 из 4')")
+    # A's unfinished answers survive switching to B and back.
+    assert js("document.body.innerText.includes('Тест Анна')")
+    # Finish A's draft, change consent, and recover the same draft after re-entry.
+    for number in (3,2):
+        js("[...document.querySelectorAll('button.ds-scale')].find(b=>b.textContent.trim()==="+json.dumps(str(number))+").click()")
+        time.sleep(.4)
+    click('Нет боли')
+    coach_api('/clubs/'+test_club['id']+'/consent',{'text':'Обновлённый согласованный текст обработки вымышленных данных.'},'PUT')
+    click('Отправить');wait("!!document.querySelector('[role=alert]')")
+    js("[...document.querySelectorAll('a')].find(a=>a.textContent.includes('Повторить вход и продолжить')).click()")
+    wait("document.body.innerText.includes('Я ознакомился')")
+    accept_consent();click('Продолжить')
+    wait("document.body.innerText.includes('Шаг 4 из 4')")
+    assert js("document.querySelector('button[aria-pressed=true]').textContent.includes('Нет боли')")
+    click('Отправить')
+    wait("document.body.innerText.includes('Основные ответы сохранены') || document.body.innerText.includes('после тренировки') || location.pathname.includes('post-checkin')")
+    goto('/athlete-entry');wait("!!document.querySelector('input')")
+    field('input','https://example.com/register-athlete?session_id=other');click('Открыть тренировку')
+    wait("!!document.querySelector('[role=alert]')")
+    field('input','http://127.0.0.1:5189'+student_entry);click('Открыть тренировку')
+    wait("document.body.innerText.includes('Ты — Тест Анна')")
+    goto('/register');wait("document.body.innerText.includes('Вход ученика')")
+    goto('/register-athlete?session_id='+meta['legacy_active_id'])
+    wait("document.body.innerText.includes('без списка участников')")
+    assert not js("[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Повторить'))")
+    # Revoked access must be detected before showing any questionnaire.
+    coach_api('/clubs/'+test_club['id']+'/athletes/'+profiles[0]['id']+'/devices/reset')
+    goto('/post-checkin/'+training['id'])
+    wait("!!document.querySelector('[role=alert]')")
+    assert js("document.querySelectorAll('button.ds-scale').length===0")
+    student_regressions='PASS'
+
     # Switch accounts through the real UI, not hand-signed JWTs.
     click('Выход')
+    goto('/coach-login')
     wait("!!document.querySelector('#username')")
     field('#username','other.coach');field('#secret','other-browser-acceptance-only');click('Вход')
     wait("document.body.innerText.includes('Кабинет тренера')")
@@ -191,7 +275,7 @@ with SessionLocal.begin() as db:
     assert 'Приёмка — 12' not in js('document.body.innerText')
     other_status=js("fetch('http://127.0.0.1:8019/api/sessions/"+meta['session_id']+"',{headers:{Authorization:'Bearer '+localStorage.getItem('coach_token')}}).then(r=>r.status)")
     assert other_status==403,other_status
-    result={'real_account_switch_and_isolation':'PASS', 'automated_ready_seconds':ready_seconds,'human_30_second_acceptance':'NOT_RUN',
+    result={'student_recovery_regressions':student_regressions, 'real_account_switch_and_isolation':'PASS', 'automated_ready_seconds':ready_seconds,'human_30_second_acceptance':'NOT_RUN',
         'network_loss_after_commit':{'server_status_before_drop':200,'retry_status':409,'session_response_rows':9},
         'desktop_flag_reasons_visible_without_scrolling':visible_flag_reasons,
         'legacy_active_and_closed_ui':'PASS', 'browser_checks':'PASS'}

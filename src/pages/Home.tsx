@@ -16,7 +16,7 @@ export default function Home() {
           <button onClick={() => navigate(coachToken ? '/dashboard' : '/coach-login')} className="ds-primary px-8 py-4 text-lg">
             {coachToken ? 'Кабинет тренера' : 'Вход для тренера'}
           </button>
-          <a href="#athlete-entry" className="ds-ghost inline-block px-8 py-4 text-lg">Я спортсмен</a>
+          <a href="/athlete-entry" className="ds-ghost inline-block px-8 py-4 text-lg">Я спортсмен</a>
         </div>
       </section>
 

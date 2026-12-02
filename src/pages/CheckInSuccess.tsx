@@ -5,6 +5,11 @@ export const CheckInSuccess: React.FC = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    const temporaryKey = sessionStorage.getItem('temporary-athlete-club-key');
+    if (temporaryKey) {
+      sessionStorage.removeItem(temporaryKey);
+      sessionStorage.removeItem('temporary-athlete-club-key');
+    }
     // Опционально: очищаем токен, если хотим, чтобы на следующей сессии
     // спортсмен заново вводил код.
     // localStorage.removeItem('device_token');

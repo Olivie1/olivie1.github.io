@@ -1,14 +1,15 @@
 import { BrowserRouter, useParams, Routes, Route, Navigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { User, Session } from './types/index';
+import { Session } from './types/index';
 import { initializeMockData } from './data/mock';
 
 // Страницы
-import Register from './pages/Register';
+import AthleteAccess from './components/AthleteAccess';
+import AthleteEntry from './pages/AthleteEntry';
 import Home from './pages/Home';
 import CoachLogin from './pages/CoachLogin';
 import CoachDashboard from './pages/CoachDashboard';
-import AthleteInsights from './pages/AthleteInsights';
+
 import AthleteRegistration from './pages/AthleteRegistration';
 import AthletePreCheckIn from './pages/AthletePreCheckIn';
 import AthletePostCheckIn from './pages/AthletePostCheckIn';
@@ -48,16 +49,6 @@ function App() {
     setLoading(false);
   }, []);
 
-  const handleLogin = (user: User) => {
-    const newSession: Session = {
-      user,
-      isLoggedIn: true,
-    };
-    setSessionState(newSession);
-    currentSession = newSession;
-    localStorage.setItem('recovery_session', JSON.stringify(newSession));
-  };
-
   const handleLogout = () => {
     setSessionState(null);
     currentSession = null;
@@ -91,7 +82,7 @@ function App() {
     if (!token) {
       return <Navigate to={`/register-athlete?session_id=${encodeURIComponent(sessionId)}`} replace />;
     }
-    return <AthletePreCheckIn />;
+    return <AthleteAccess sessionId={sessionId} phase="pre"><AthletePreCheckIn /></AthleteAccess>;
   };
 
   const ProtectedPostCheckIn = () => {
@@ -100,7 +91,7 @@ function App() {
     if (!token) {
       return <Navigate to={`/register-athlete?session_id=${encodeURIComponent(sessionId)}`} replace />;
     }
-    return <AthletePostCheckIn />;
+    return <AthleteAccess sessionId={sessionId} phase="post"><AthletePostCheckIn /></AthleteAccess>;
   };
 
   const ProtectedCoachDashboard = () => {
@@ -156,6 +147,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/home" element={<Home />} />
+          <Route path="/athlete-entry" element={<AthleteEntry />} />
           <Route path="/register-athlete" element={<AthleteRegistration />} />
           <Route path="/pre-checkin/:sessionId" element={<ProtectedPreCheckIn />} />
           <Route path="/post-checkin/:sessionId" element={<ProtectedPostCheckIn />} />
@@ -164,34 +156,10 @@ function App() {
           <Route path="/coach-login" element={<CoachLogin onLoginSuccess={handleCoachLoginSuccess} />} />
           <Route path="/dashboard" element={<ProtectedCoachDashboard />} />
 
-          {!session && !coachToken ? (
-            <>
-              <Route path="/register" element={<Register onLogin={handleLogin} />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </>
-          ) : (
-            <>
-              {session?.user.role === 'athlete' && (
-                <>
-                  <Route path="/insights" element={<AthleteInsights onLogout={handleLogout} />} />
-                  <Route path="*" element={<Navigate to="/insights" replace />} />
-                </>
-              )}
-
-              {session?.user.role === 'coach' && (
-                <>
-                  <Route path="/dashboard-old" element={<CoachDashboard onLogout={handleLogout} />} />
-                  <Route path="*" element={<Navigate to="/dashboard-old" replace />} />
-                </>
-              )}
-
-              {session?.user.role === 'partner' && (
-                <>
-                  <Route path="*" element={<Navigate to="/home" replace />} />
-                </>
-              )}
-            </>
-          )}
+          <Route path="/register" element={<Navigate to="/athlete-entry" replace />} />
+          <Route path="/insights" element={<Navigate to="/athlete-entry" replace />} />
+          <Route path="/dashboard-old" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </main>
       </div>

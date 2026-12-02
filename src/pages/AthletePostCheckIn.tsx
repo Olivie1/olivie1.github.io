@@ -1,6 +1,8 @@
+import { draftKey, readDraft } from '../api/checkinDraft';
+import { Link } from 'react-router-dom';
 import { sessionCredential } from '../api/club';
 import ExtendedCheckIn from '../components/ExtendedCheckIn';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { API_BASE_URL } from '../api/baseUrl';
 import { getErrorMessage } from '../api/errors';
@@ -10,7 +12,9 @@ export const AthletePostCheckIn: React.FC = () => {
   const navigate = useNavigate();
 
   const [basicSaved, setBasicSaved] = useState(false);
-  const [rpe, setRpe] = useState<number | null>(null);
+  const key = draftKey(sessionId || '', 'post');
+  const [rpe, setRpe] = useState<number | null>(() => readDraft(key, null));
+  useEffect(() => { if (key && !basicSaved) sessionStorage.setItem(key, JSON.stringify(rpe)); }, [key, rpe, basicSaved]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -49,12 +53,12 @@ export const AthletePostCheckIn: React.FC = () => {
 
       const data = await response.json();
 
-      if (response.status === 409) { setBasicSaved(true); return; }
+      if (response.status === 409) { sessionStorage.removeItem(key); setBasicSaved(true); return; }
       if (!response.ok) {
         throw new Error(data.error || 'Ошибка при отправке данных');
       }
 
-      setBasicSaved(true);
+      sessionStorage.removeItem(key); setBasicSaved(true);
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Произошла непредвиденная ошибка'));
     } finally {
@@ -70,6 +74,7 @@ export const AthletePostCheckIn: React.FC = () => {
         {error && (
           <div role="alert" className="ds-error mb-6 p-4 text-sm text-center">
             {error}
+            <Link className="ds-ghost p-3 block" to={`/register-athlete?session_id=${encodeURIComponent(sessionId || '')}`}>Повторить вход и продолжить</Link>
           </div>
         )}
 

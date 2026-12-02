@@ -1,3 +1,5 @@
+import { draftKey, readDraft } from '../api/checkinDraft';
+import { Link } from 'react-router-dom';
 import { sessionCredential } from '../api/club';
 import PainBodyMap from '../components/PainBodyMap';
 import { PainLocation } from '../data/pain';
@@ -11,17 +13,23 @@ export const AthletePreCheckIn: React.FC = () => {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
 
-  const [step, setStep] = useState(1);
-  const [sleep, setSleep] = useState<number | null>(null);
-  const [fatigue, setFatigue] = useState<number | null>(null);
-  const [stress, setStress] = useState<number | null>(null);
-  const [pain, setPain] = useState<boolean | null>(null);
-  const [painLocations, setPainLocations] = useState<PainLocation[]>([]);
+  const key = draftKey(sessionId || '', 'pre');
+  const [draft] = useState(() => readDraft(key, { step: 1, sleep: null as number | null, fatigue: null as number | null, stress: null as number | null, pain: null as boolean | null, painLocations: [] as PainLocation[] }));
+  const [step, setStep] = useState(draft.step);
+  const [sleep, setSleep] = useState<number | null>(draft.sleep);
+  const [fatigue, setFatigue] = useState<number | null>(draft.fatigue);
+  const [stress, setStress] = useState<number | null>(draft.stress);
+  const [pain, setPain] = useState<boolean | null>(draft.pain);
+  const [painLocations, setPainLocations] = useState<PainLocation[]>(draft.painLocations);
   const painComplete = pain === false || (pain === true && painLocations.length > 0 && painLocations.every(p => p.severity !== null));
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    if (key && !success) sessionStorage.setItem(key, JSON.stringify({ step, sleep, fatigue, stress, pain, painLocations }));
+  }, [key, success, step, sleep, fatigue, stress, pain, painLocations]);
 
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelAdvance = () => {
@@ -77,12 +85,12 @@ export const AthletePreCheckIn: React.FC = () => {
 
       const data = await response.json();
 
-      if (response.status === 409) { setSuccess(true); return; }
+      if (response.status === 409) { sessionStorage.removeItem(key); setSuccess(true); return; }
       if (!response.ok) {
         throw new Error(data.error || 'Ошибка при отправке данных');
       }
 
-      setSuccess(true);
+      sessionStorage.removeItem(key); setSuccess(true);
 
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Произошла непредвиденная ошибка'));
@@ -141,6 +149,7 @@ export const AthletePreCheckIn: React.FC = () => {
         {error && (
           <div role="alert" className="ds-error mb-6 p-4 text-sm text-center">
             {error}
+            <Link className="ds-ghost p-3 block" to={`/register-athlete?session_id=${encodeURIComponent(sessionId || '')}`}>Повторить вход и продолжить</Link>
           </div>
         )}
 
